@@ -1,0 +1,16 @@
+module.exports = {
+  REDASH_BASE_URL: 'https://query.smartnews.net',
+  REDASH_QUERY_MEDIA: 20112,
+  REDASH_QUERY_ARTICLES: 36948,
+  REDASH_QUERY_PAYMENT: 36962,
+
+  AIRTABLE_BASE_ID: 'app3b98vMEzYKVnfY',
+  AIRTABLE_TABLE_MEDIA: 'tblxGrRylEaemxsIX',
+  AIRTABLE_TABLE_ARTICLES: 'tblJUJDfbB0ZcMdlT',
+  AIRTABLE_TABLE_PAYMENT_BY_MEDIA: 'tbljW4jlmLXf3Y8Gf',
+  AIRTABLE_TABLE_PAYMENT_BY_PUBLISHER: 'tblOgMd0SNWFpuLf4',
+  MEDIA_MERGE_FIELD: 'media_id',
+
+  KEYCHAIN_SERVICE: 'stardust-content-report-airtable',
+  KEYCHAIN_ACCOUNT: 'airtable-pat',
+};

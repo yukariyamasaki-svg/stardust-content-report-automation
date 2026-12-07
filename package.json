@@ -1,0 +1,17 @@
+{
+  "name": "stardust-content-report-automation",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SmartNews+ コンテンツ掲載レポート作成フローの自動化スクリプト（Redash → Airtable）",
+  "scripts": {
+    "login-redash": "node login-redash.js",
+    "check-config": "node check-config.js",
+    "step1": "node steps/step1-media.js",
+    "step2": "node steps/step2-articles.js",
+    "step3": "node steps/step3-payment.js"
+  },
+  "dependencies": {
+    "csv-parse": "^5.5.6",
+    "playwright": "^1.48.0"
+  }
+}
