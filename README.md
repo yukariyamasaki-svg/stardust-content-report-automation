@@ -10,7 +10,9 @@ SmartNews+ 掲載本数ベース支払い媒体のコンテンツ掲載レポー
 Step 1 (自動) → 手動確認 → Step 2 (自動) → 手動確認 → Step 3 (自動) → 手動確認
 ```
 
-7ステップの全体像・各手動作業の内容は元の [Notion手順書](https://app.notion.com/p/42f3c6b5fdc180829d7dc983e36ca469) を参照してください。このリポジトリが自動化しているのは 1-1 / 2-1 / 3-2 のみです。
+7ステップの全体像・各手動作業の内容は元の [Notion手順書](https://app.notion.com/p/42f3c6b5fdc180829d7dc983e36ca469) を参照してください。このリポジトリが自動化しているのは 1-1 / 2-1 / 3-2（ローカル実行）と 4-2（GitHub Actions）です。
+
+毎月の作業を手動ステップも含めて順番にまとめた運用マニュアルは [docs/invoice-pdf-manual.md](docs/invoice-pdf-manual.md) を参照してください。
 
 ## セットアップ
 
@@ -80,8 +82,6 @@ GAS版 README に記載の内容と同じです（Airtable UI上での手動操�
 3. 実行後、`send_file` に各レコードの支払通知書PDFが添付される。生成したPDFはワークフローの実行結果（Artifacts）からもダウンロードして確認できる
 
 意図的に **cron（定期自動実行）は設定していない**。`payment_by_publisher` のデータが確定するタイミングが月によって変動しうるため、担当者がデータ確定を確認した上でボタンを押す運用とした。
-
-非エンジニアの担当者向けの詳しい実行手順・トラブルシューティングは [docs/invoice-pdf-manual.md](docs/invoice-pdf-manual.md) を参照。
 
 ### 初回セットアップ（リポジトリのSecrets登録）
 

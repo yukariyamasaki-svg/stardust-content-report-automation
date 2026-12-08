@@ -1,36 +1,122 @@
-# 支払通知書PDF 月次生成マニュアル
+# 月次コンテンツ掲載レポート作成 自動化 運用マニュアル
 
-「支払通知書」PDFを生成し、Airtableの`payment_by_publisher`テーブルの`send_file`へアップロードする作業の手順です。GitHub Actions上で実行するため、ローカルにツールをインストールする必要はありません。パソコンとGitHubアカウントがあれば誰でも実行できます。
+SmartNews+ 掲載本数ベース支払い媒体の「コンテンツ掲載レポート作成」フロー（全7ステップ、詳細は[Notion手順書](https://app.notion.com/p/42f3c6b5fdc180829d7dc983e36ca469)）のうち、このリポジトリで自動化している部分（Step 1-1 / 2-1 / 3-2 のデータ取り込みと、Step 4-2 の支払通知書PDF生成・送付）を、毎月どう実行すればよいかをまとめたものです。
 
-## いつ実行するか
+自動化には2種類あります。
 
-以下が全て終わった後に実行してください（それより前に実行すると、PDFの内容が不完全・不正確になります）。
+- **ローカル実行（Step 1-1 / 2-1 / 3-2）**: 自分のパソコンでコマンドを実行する。初回のみ環境セットアップが必要で、Redashへのログイン（Okta SSO・MFA）が必要なため「誰でも」ではなく、セットアップ済みの担当者が実行する
+- **GitHub Actions実行（Step 4-2）**: ブラウザでボタンを押すだけ。ローカル環境のセットアップ不要で、リポジトリへのアクセス権があれば誰でも実行できる
 
-1. Step 1〜3（Redashからのデータ取り込み）が完了している
-2. Step 1-2〜1-4、2-2、3-1などの手動作業が完了している
-3. Step 4-1（AirtableのレポートView更新：Filter・company・media・issue_dateの設定）が完了している
-4. 対象月の`payment_by_publisher`の金額・口座情報などが最終確定している
+## 毎月の作業順序
 
-## 事前準備（初回のみ）
+```
+Step 1-1（自動・ローカル）
+  ↓
+Step 1-2〜1-4（手動・Airtable）
+  ↓
+Step 2-1（自動・ローカル）
+  ↓
+Step 2-2（手動・Airtable）
+  ↓
+Step 3-2（自動・ローカル）
+  ↓
+Step 3-1（手動・Airtable Prefillフォーム）
+  ↓
+Step 4-1（手動・AirtableレポートView更新）
+  ↓
+Step 4-2（自動・GitHub Actions）← ここで支払通知書PDFが send_file に入る
+```
 
-GitHubアカウントがこのリポジトリにアクセスできることを確認してください。
+前のステップが終わっていない状態で次を実行すると、データが不完全な状態でレポート・PDFが作られてしまうため、必ず順番通りに実施してください。
 
-- リポジトリURL: https://github.com/yukariyamasaki-svg/stardust-content-report-automation
-- ワークフローを実行する（「Run workflow」ボタンを押す）には、このリポジトリの**書き込み権限（Collaborator）**が必要です。権限がない場合は管理者（山崎）に依頼してください。
-- GitHubにログインできない／Actionsタブが表示されない場合は、別のブラウザやシークレットウィンドウで試す、または一度ログアウトして再ログインしてみてください。
+## 事前準備（ローカル実行担当者・初回のみ）
 
-## 実行手順
+Step 1-1 / 2-1 / 3-2 をローカルで実行する人は、最初に以下を済ませておきます。
 
-1. ブラウザで以下のURLを開く
+1. リポジトリを取得し、依存パッケージをインストール
+   ```bash
+   cd ~/Project/stardust-content-report-automation
+   npm install
+   ```
+2. Airtable PAT をmacOSキーチェーンに保存（[README](../README.md)の「セットアップ」2.参照）
+3. Redashログインセッションを取得
+   ```bash
+   npm run login-redash
+   ```
+   ブラウザが開くのでOkta SSOログイン（MFA含む）を完了する。セッションには有効期限があるため、Step実行時に認証エラーが出たら再実行する（MFAが必要なため、これだけは自動化できない）
+4. 設定確認
+   ```bash
+   npm run check-config
+   ```
+
+GitHub Actions（Step 4-2）のみを実行する担当者は、上記のローカルセットアップは不要です。リポジトリへのアクセス権（Collaborator）だけ確認してください（下記「Step 4-2」参照）。
+
+## 各ステップの実行方法
+
+### Step 1-1（自動・ローカル）: mediaテーブル取り込み
+
+```bash
+npm run step1
+```
+
+Redash（query 20112）から取得したデータを、Airtableの`media`テーブルにUpsertします。
+
+### Step 1-2〜1-4（手動・Airtable）
+
+Airtable UI上で以下を行います。
+
+- delivery_status の更新
+- 新規に支払対象となったメディアの確認
+- 単価・company・contact の設定
+
+### Step 2-1（自動・ローカル）: articles_for_payment 取り込み
+
+```bash
+npm run step2
+```
+
+対象月を省略すると前月が対象になります。月を指定する場合は `npm run step2 -- 2026-05` のように実行します。Redash（query 36948）から記事データを取り込み、重複チェックも行います。
+
+### Step 2-2（手動・Airtable）
+
+支払対象外記事の確認（ALL STOP記事の除外、重複レコードのマージ）を行います。
+
+### Step 3-2（自動・ローカル）: payment_by_media 取り込み
+
+```bash
+npm run step3
+```
+
+月指定する場合は `npm run step3 -- 2026-05`。Redash（query 36962）から支払データを取り込みます。
+
+> Step 3 実行前に、Airtableのデータ同期（Fivetran）に10分程度かかるため、Step 2-2の作業直後は少し待ってから実行してください。
+
+### Step 3-1（手動・Airtable Prefillフォーム）
+
+特殊対応メディアのデータをAirtable Prefillフォームから手動入力します。
+
+### Step 4-1（手動・Airtable）
+
+レポートView の更新（Filter・company・media・issue_date の設定）を行います。ここまで完了した時点で、`payment_by_publisher` のデータが確定した状態になります。
+
+### Step 4-2（自動・GitHub Actions）: 支払通知書PDF生成・送付
+
+Step 4-1までが完了し、データが確定した後に実行します。Redash/Okta SSOへのログインが不要（Airtableのデータのみを使う）なため、GitHub Actionsで自動化しており、**ローカル環境のセットアップなしで誰でも実行できます**。
+
+1. リポジトリのGitHubページ → `Actions` タブ → `Generate Invoice PDFs` ワークフローを選択
    https://github.com/yukariyamasaki-svg/stardust-content-report-automation/actions/workflows/invoice-pdf.yml
-2. 右側にある「Run workflow」ボタン（緑色、ドロップダウン形式）をクリック
-3. 「対象月（YYYY-MM形式。空なら前月）」という入力欄が出ます
-   - 通常は**空欄のまま**で問題ありません（前月分が自動的に対象になります）
-   - 特定の月を対象にしたい場合は `2026-11` のように入力します
+2. 右側の「Run workflow」ボタン（緑色、ドロップダウン形式）をクリック
+3. 「対象月（YYYY-MM形式。空なら前月）」の入力欄が出る
+   - 通常は**空欄のまま**で問題ない（前月分が自動的に対象になる）
+   - 特定の月を対象にしたい場合は `2026-11` のように入力する
 4. 緑色の「Run workflow」ボタンをクリックして実行開始
-5. 画面を更新すると、実行中のジョブが一覧に表示されます（黄色い丸マーク）。1〜2分ほどで完了します（緑のチェックマーク✓になれば成功、赤い✗になれば失敗）
+5. 1〜2分ほどで完了する（緑のチェックマーク✓なら成功、赤い✗なら失敗）
 
-## 実行後の確認
+意図的に **cron（定期自動実行）は設定していない**。`payment_by_publisher` のデータが確定するタイミングが月によって変動しうるため、担当者がデータ確定（Step 4-1完了）を確認した上でボタンを押す運用とした。
+
+実行には、このリポジトリへの**書き込み権限（Collaborator）**が必要です。権限がない場合は管理者（山崎）に依頼してください。
+
+#### 実行後の確認
 
 1. 完了した実行をクリックして開き、「generate」ジョブのログを確認する
    - 各レコードについて「✓ ◯◯◯ を生成しました」と表示される
@@ -40,12 +126,21 @@ GitHubアカウントがこのリポジトリにアクセスできることを�
 2. Airtableの`payment_by_publisher`テーブルを開き、対象月のレコードの`send_file`に正しくPDFが入っているか、何件かサンプルで目視確認する
 3. 実行結果画面の下部にある「Artifacts」から`invoice-pdfs`をダウンロードすると、生成された全PDFをその場で確認できる（Airtableを開かなくても内容チェックできる）
 
-## うまくいかないとき
+## トラブルシューティング
 
 | 症状 | 対処 |
 |---|---|
-| Actionsタブが見つからない／開けない | GitHubにログインできているか確認（右上のアイコン）。ブラウザを変えて再試行 |
-| 「Run workflow」ボタンが見つからない／押せない | リポジトリへの書き込み権限（Collaborator）がない可能性。管理者に権限付与を依頼 |
-| 実行が赤い✗（失敗）になる | 失敗した実行を開き、赤くなっているステップのログを確認。「Airtable PAT がキーチェーンから取得できませんでした」等のエラーはリポジトリ側のSecret設定の問題なので管理者に連絡 |
-| 全件「スキップしました」と出て何もアップロードされない | 対象月の`send_file`に既に全件PDFが入っている場合の正常な挙動。新しい月のレコードに対して実行し直す、または対象月を指定し直す |
+| `npm run step1/2/3` で `Airtable PAT がキーチェーンから取得できませんでした` | 事前準備2を再実行。`npm run check-config` で確認 |
+| `npm run step1/2/3` でRedash関連のエラー（refresh/job失敗、403等） | Redashログインセッション切れの可能性。`npm run login-redash` を再実行 |
+| `Airtable 422 エラー` | フィールド名の不一致の可能性。Redash CSVのカラム名とAirtableのフィールド名を確認 |
+| GitHub Actionsの Actionsタブが見つからない／開けない | GitHubにログインできているか確認（右上のアイコン）。ブラウザを変えて再試行 |
+| GitHub Actionsの「Run workflow」ボタンが見つからない／押せない | リポジトリへの書き込み権限（Collaborator）がない可能性。管理者に権限付与を依頼 |
+| GitHub Actionsの実行が赤い✗（失敗）になる | 失敗した実行を開き、赤くなっているステップのログを確認。「Airtable PAT がキーチェーンから取得できませんでした」等のエラーはリポジトリ側のSecret設定の問題なので管理者に連絡 |
+| GitHub Actionsで全件「スキップしました」と出て何もアップロードされない | 対象月の`send_file`に既に全件PDFが入っている場合の正常な挙動。新しい月のレコードに対して実行し直す、または対象月を指定し直す |
 | PDFの内容が実際のデータと合っていない | 対象月の`payment_by_publisher`データ（金額・口座情報など）がまだ確定していない可能性。Step 4-1までの作業が終わっているか確認してから再実行 |
+
+## 参照
+
+- [Notion手順書](https://app.notion.com/p/42f3c6b5fdc180829d7dc983e36ca469)（全7ステップ・各手動作業の詳細）
+- [README.md](../README.md)（セットアップ・コマンド一覧・注意事項）
+- リポジトリ: https://github.com/yukariyamasaki-svg/stardust-content-report-automation
