@@ -81,6 +81,8 @@ GAS版 README に記載の内容と同じです（Airtable UI上での手動操�
 
 意図的に **cron（定期自動実行）は設定していない**。`payment_by_publisher` のデータが確定するタイミングが月によって変動しうるため、担当者がデータ確定を確認した上でボタンを押す運用とした。
 
+非エンジニアの担当者向けの詳しい実行手順・トラブルシューティングは [docs/invoice-pdf-manual.md](docs/invoice-pdf-manual.md) を参照。
+
 ### 初回セットアップ（リポジトリのSecrets登録）
 
 GitHub Actions実行環境にはmacOSキーチェーンがないため、Airtable PATをGitHub Actionsのリポジトリ Secretsに `AIRTABLE_PAT` として登録する必要がある（ローカルのキーチェーンとは別に、同じ値を登録する）。
