@@ -1,3 +1,4 @@
 node_modules/
 auth/
 *.log
+tmp_preview/

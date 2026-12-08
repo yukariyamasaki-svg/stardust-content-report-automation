@@ -58,6 +58,8 @@ npm run login-redash
 | 2-1 (月指定) | `npm run step2 -- 2026-05` | 月を指定して実行 |
 | 3-2 | `npm run step3` | Redash (query 36962) → payment_by_media インポート |
 | 3-2 (月指定) | `npm run step3 -- 2026-05` | 月を指定して実行 |
+| 4-2 | `npm run step5 -- 2026-05 /tmp/invoice-pdfs` | `payment_by_publisher`/`payment_by_media` のデータから「支払通知書」PDFを直接生成（ローカル保存のみ、Airtableへのアップロードなし） |
+| 4-2 (アップロードまで) | `npm run step5 -- 2026-05 /tmp/invoice-pdfs --upload` | 生成に加えて各レコードの `send_file` へアップロードまで実行。`send_file` に既にアップロード済みの添付がある場合は重複防止のためスキップする |
 | - | `npm run check-config` | 設定・セッション・PATの存在確認 |
 
 ### 手動作業が必要なステップ（変更なし）
@@ -68,6 +70,24 @@ GAS版 README に記載の内容と同じです（Airtable UI上での手動操�
 2. **Step 2-2**: 支払対象外記事の確認（ALL STOP記事の除外、重複レコードのマージ）
 3. **Step 3-1**: 特殊対応メディアのデータ手動入力（Airtable Prefill フォーム）
 4. **Step 4-1**: レポートView の更新（Filter・company・media・issue_date）
+
+## 月次の支払通知書PDF生成（GitHub Actions）
+
+「支払通知書」PDFの生成と `send_file` へのアップロード（上記の step5）は、Redash/Okta SSOへのログインが不要（Airtableのデータのみを使う）なため、GitHub Actionsでの自動化対象にしている。Step 1〜3（Redashデータ取り込み）やその後の手動作業（Step 1-2〜4-1）が完了し、`payment_by_publisher` のデータが確定した後に、誰でも以下の手順で実行できる。
+
+1. このリポジトリのGitHubページ → `Actions` タブ → `Generate Invoice PDFs` ワークフローを選択
+2. `Run workflow` ボタンを押す（対象月を指定しない場合は前月分が対象になる）
+3. 実行後、`send_file` に各レコードの支払通知書PDFが添付される。生成したPDFはワークフローの実行結果（Artifacts）からもダウンロードして確認できる
+
+意図的に **cron（定期自動実行）は設定していない**。`payment_by_publisher` のデータが確定するタイミングが月によって変動しうるため、担当者がデータ確定を確認した上でボタンを押す運用とした。
+
+### 初回セットアップ（リポジトリのSecrets登録）
+
+GitHub Actions実行環境にはmacOSキーチェーンがないため、Airtable PATをGitHub Actionsのリポジトリ Secretsに `AIRTABLE_PAT` として登録する必要がある（ローカルのキーチェーンとは別に、同じ値を登録する）。
+
+```bash
+security find-generic-password -a "airtable-pat" -s "stardust-content-report-airtable" -w | gh secret set AIRTABLE_PAT
+```
 
 ## 注意事項
 

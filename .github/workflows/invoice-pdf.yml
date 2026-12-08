@@ -1,0 +1,42 @@
+name: Generate Invoice PDFs
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_month:
+        description: '対象月（YYYY-MM形式。空なら前月）'
+        required: false
+        type: string
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '18'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Install Playwright browsers and Japanese fonts
+        run: |
+          npx playwright install chromium --with-deps
+          sudo apt-get install -y fonts-noto-cjk
+
+      - name: Generate and upload invoice PDFs
+        env:
+          AIRTABLE_PAT: ${{ secrets.AIRTABLE_PAT }}
+          TARGET_MONTH: ${{ inputs.target_month }}
+        run: node steps/step5-invoice-pdf.js "$TARGET_MONTH" /tmp/invoice-pdfs --upload
+
+      - name: Upload generated PDFs (for manual verification)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: invoice-pdfs
+          path: /tmp/invoice-pdfs/*.pdf
+          if-no-files-found: ignore

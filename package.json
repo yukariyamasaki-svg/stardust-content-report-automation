@@ -8,7 +8,8 @@
     "check-config": "node check-config.js",
     "step1": "node steps/step1-media.js",
     "step2": "node steps/step2-articles.js",
-    "step3": "node steps/step3-payment.js"
+    "step3": "node steps/step3-payment.js",
+    "step5": "node steps/step5-invoice-pdf.js"
   },
   "dependencies": {
     "csv-parse": "^5.5.6",
