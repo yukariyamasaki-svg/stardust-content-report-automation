@@ -14,7 +14,7 @@ SmartNews+ 掲載本数ベース支払い媒体の「コンテンツ掲載レポ
 | 2-2 | 支払対象外記事の確認（ALL STOP除外、重複マージ） | 人 | どの記事がALL STOP対象か、どのレコードを重複とみなすかは業務判断 |
 | 3-2 | payment_by_media取り込み | Claudeに直接依頼可（セッション切れ時はClaudeの指示で人がログイン） | 1-1と同様 |
 | 3-1 | 特殊対応メディアのデータ入力（Prefillフォーム） | 人 | 特殊対応の内容そのものが業務判断 |
-| 4-1 | レポートViewの更新（Filter・company・media・issue_date） | 人 | 設定後の見た目確認まで含めて人が行う |
+| 4-1 | レポートViewの更新（Filter・company・media・issue_date）＋メディア別レポート分割（文藝春秋・集英社）の確認 | 人 | 設定後の見た目確認まで含めて人が行う。分割し忘れるとPDFも正しく分かれない |
 | 4-2 | 支払通知書PDF生成・送付（GitHub Actions） | 人が最終実行 | 機械的な操作だが、本番の口座・金額データを無人で扱う操作のため、Claude自身が実行しようとすると安全チェックでブロックされる。必ず人がGitHub上のボタンを押すか、自分のターミナルで実行する |
 
 ```
@@ -77,11 +77,28 @@ Redash（query 20112）から取得したデータを、Airtableの`media`テー
 
 ### Step 1-2〜1-4（人が判断）
 
-Airtable UI上で以下を行います。
+#### 1-2. 新規の支払対象メディア・支払条件変更の確認
 
-- delivery_status の更新
-- 新規に支払対象となったメディアの確認
-- 単価・company・contact の設定
+- Stardust担当者（Masahiro Matsui、Shun Suzuki、Yumika Matsuda）に、当月から新しく支払対象になるメディアが増えたか、支払条件が変更になったメディアがあるかを確認する
+- 確認後、以下を**必ず**更新する（抜けると後工程や社外公表資料に影響する）
+  - [スマニュー＋外部公表用メディア名・メディア数シート](https://docs.google.com/spreadsheets/d/10qxhCMnKTKVRnX2TZCNk59x4Rue_k7C1rMELinmfRko/edit) — LP・PRに使用するため必ず反映（新規・配信終了メディアを「メディア一覧」「詳細1-配信中」シートへ）
+  - [stardust content費用シート](https://docs.google.com/spreadsheets/d/1796Z1uN8K__OnZ41zQ-R0I4_l4k0qqk4_uK6oqADMdo/edit) — 予算管理に使用するため、新規メディアや単価・上限配信本数変更を必ず反映
+
+#### 1-3. 当月に支払の発生するメディア情報を埋める（前月末日）
+
+Airtable `media` テーブル → All View で、対象媒体に以下を入力する。
+
+- `imp_based_payment`: チェックを入れる
+- `article_unit_price`: 記事単価（契約書を参照）
+- `payment_notes_for_report`（任意）: レポートに記載したい特記事項
+
+#### 1-4. 会社情報・レポート送付先を埋める（前月末日）
+
+Airtable `media` テーブル → `imp_based_payment` view で以下を整理する。
+
+- `company` 列: 会社が紐づいていなければ紐付ける（データが無ければ `company` テーブルに新規作成）
+- `contact`: `company` レコードに contact が紐づいていなければ `contact` テーブルに新規作成
+- `contact_for_content_report` 列: レポート送信先の contact を media レコードに紐付ける
 
 これらは業務判断が必要なため、基本は人が行います。Claudeに手伝わせる場合も、「このメディアの単価を◯円、contactを△△に設定して」のように、判断済みの値を具体的に指示してください。
 
@@ -98,7 +115,20 @@ Redash（query 36948）から記事データを取り込み、重複チェック
 
 ### Step 2-2（人が判断）
 
-支払対象外記事の確認（ALL STOP記事の除外、重複レコードのマージ）を行います。どの記事がALL STOP対象か、どのレコードを重複とみなすかは業務判断のため人が行います。
+支払対象外記事の確認（ALL STOP記事の除外、重複レコードのマージ）を行います。
+
+- `articles_for_payment` テーブルの[支払い対象外View](https://airtable.com/app3b98vMEzYKVnfY/tblJUJDfbB0ZcMdlT/viwlrfzeBMiVQKxoT?blocks=hide)にALL STOPされた記事が一覧表示される
+- 支払対象から除外してよい場合は `excluded_from_payment` 列にチェックを入れる
+- **2024/04/01以降、配信停止処理された記事はクエリ側で自動的に支払対象外になるよう変更済み**。そのため通常月はこのViewに記事が出てこない／対応不要なことが多い。念のため該当媒体の記事一覧Viewで重複がないかも確認する
+- Step 2-1実行時に「重複確認用ページ」で重複が見つかった場合は、`Review duplicates` から前月以前のレコードに新しいレコードをマージし、今月の支払対象から外す
+
+**例外・つまずきやすい点**（過去に実際に発生したパターン。毎月微妙に内容が変わるので、最新の事例はNotion手順書のアーカイブを参照）
+
+- 媒体の入稿システム側の不具合で同じ記事が重複入稿される（過去例: みんかぶ、ダイヤモンド、婦人画報＆美しいキモノプレミアム、Myゴルフダイジェストなど）→ 入稿日時が古い方を支払対象として残し、新しい方（または逆、ケースによる）を除外する
+- 前月の超過本数・削除対応が当月のカウントに影響していないか確認が必要な媒体がある（例: 月の本数上限がある媒体で、超過分を翌月削除した場合など）
+- どの記事を残す／除外するかの最終判断がつかない場合は、Stardust担当者（Masahiro Matsui、Shun Suzuki、Yumika Matsuda）に確認する
+
+どの記事がALL STOP対象か、どのレコードを重複とみなすかは業務判断のため人が行います。
 
 ### Step 3-2: payment_by_media 取り込み（Claudeに直接依頼可）
 
@@ -113,15 +143,38 @@ Redash（query 36962）から支払データを取り込みます。認証エラ
 
 ### Step 3-1（人が判断）
 
-特殊対応メディアのデータをAirtable Prefillフォームから手動入力します。特殊対応の内容そのものが業務判断のため人が行います。
+特殊対応メディアのデータをAirtable Prefillフォームから手動入力します。記事増加施策で別途インセンティブを支払う場合も、ここで手動入力します。
+
+- 現時点で特殊対応が必要なのは「ダイヤモンド・プレミアム（AIインフォグラフィック用、media_id=4）」のみだが、**2026/5分以降はStep 2-1の取り込みで自動的にデータが入るようになったため、毎月の作業は不要**（[Airtableの専用ビュー](https://airtable.com/app3b98vMEzYKVnfY/tblxGrRylEaemxsIX/viw5njYJRbPQPZWqU?blocks=hide)で確認できる）
+- 今後、新しいインセンティブ支払いや特殊対応が発生した場合は、[Prefillフォーム](https://airtable.com/app3b98vMEzYKVnfY/shrBWBSfD4Z7681Nw)から該当media_id・article_cnt・total_paymentを入力する
+- 特殊対応の内容そのもの（何を対象にするか、金額をどう計算するか）は業務判断のため人が行う
 
 ### Step 4-1（人が確認）
 
-レポートView の更新（Filter・company・media・issue_date の設定）を行います。設定後の見た目確認まで含めて人が行います。ここまで完了した時点で、`payment_by_publisher` のデータが確定した状態になります。
+`payment_by_publisher` テーブルの[最新月レポート作成用View](https://airtable.com/app3b98vMEzYKVnfY/tblOgMd0SNWFpuLf4/viwRaughXJACG3UCy?blocks=hide)で以下を行います。
+
+- Filter の値を最新月にする
+- `company` 列、`media` 列、`issue_date` 列を埋める
+- 本数データが確定したら、[stardust content費用シート](https://docs.google.com/spreadsheets/d/1796Z1uN8K__OnZ41zQ-R0I4_l4k0qqk4_uK6oqADMdo/edit)のショット本数、[SN+ 入稿数データ（Redash連携）シート](https://docs.google.com/spreadsheets/d/1LxVaVCLK9jm3xhyHfDCdWaGx3ugB1ievEEMOi_o8EUs/edit)の本数/条件も更新する
+
+設定後の見た目確認まで含めて人が行います。ここまで完了した時点で、`payment_by_publisher` のデータが確定した状態になります。
+
+#### 特別対応：メディア別にレポートを分ける媒体（例外）
+
+以下の媒体は、1つの支払先に対して複数の `payment_by_publisher` レコード（＝複数の支払通知書）に分けて作成する必要があります。
+
+- 文藝春秋: NumberPremium と 週刊文春オンライン を分ける
+- 集英社: Webスポルティーバ と 集英社オンライン を分ける
+
+対応方法: `payment_by_publisher` テーブル上で、対象媒体のレコードをメディア単位で分割する（同じ支払先でも媒体ごとに別レコードにする）。このリポジトリのStep 4-2（PDF生成・アップロード）は `payment_by_publisher` の**レコード単位**でPDFを1枚ずつ生成するため、ここで正しく分割されていれば、PDF側は自動的に媒体ごとに分かれて生成されます。逆に、ここで分割し忘れると、PDFも正しく分かれません。
+
+> この「メディア別レポート分割」はNotion手順書では「4-2」という番号が振られていますが、このリポジトリで「Step 4-2」と呼んでいる支払通知書PDF生成・送付（GitHub Actions）とは**別の作業**です。番号が重複して紛らわしいため注意してください。
 
 ### Step 4-2: 支払通知書PDF生成・送付（人が最終実行）
 
 Step 4-1までが完了し、データが確定した後に実行します。手順自体は機械的（ボタン一つ）ですが、**本番の口座・金額データを無人で扱う操作のため、Claude自身に実行させようとすると安全チェックでブロックされます**。必ず人がGitHub上で以下を行ってください。
+
+> Notion手順書の「5. Airtable payment_by_publisher テーブルからコンテンツ掲載レポートを作成する」には、`open_report_file`を手元に保存→`report_file`へ再アップロード→n8nの自動化で`send_file`にアップロード、という経路と、その後スプレッドシートでPDFとCSVを照合する「ダブルチェック手順」が書かれています。**このリポジトリのStep 4-2は、その経路を使わず、Airtableのデータから直接PDFを生成して`send_file`にアップロードします**（n8n・report_fileは経由しません）。そのため、n8n経由のアップロードが行われたかの確認や、スプレッドシートでの照合作業は、このリポジトリの自動化を使う場合は基本的に不要です。何らかの理由でデータとPDFの内容に不安がある場合のみ、参考として旧手順（Notion参照）のダブルチェックを行ってください。
 
 1. リポジトリのGitHubページ → `Actions` タブ → `Generate Invoice PDFs` ワークフローを選択
    https://github.com/yukariyamasaki-svg/stardust-content-report-automation/actions/workflows/invoice-pdf.yml
@@ -165,9 +218,10 @@ gh workflow run invoice-pdf.yml --repo yukariyamasaki-svg/stardust-content-repor
 | GitHub Actionsで全件「スキップしました」と出て何もアップロードされない | 対象月の`send_file`に既に全件PDFが入っている場合の正常な挙動。新しい月のレコードに対して実行し直す、または対象月を指定し直す |
 | PDFの内容が実際のデータと合っていない | 対象月の`payment_by_publisher`データ（金額・口座情報など）がまだ確定していない可能性。Step 4-1までの作業が終わっているか確認してから再実行 |
 | ClaudeにStep4-2の実行を頼んだらブロックされた | 想定どおりの動作。人が自分でGitHub上のボタンを押すか、自分のターミナルで`gh workflow run`を実行する |
+| 新規メディアの単価・特殊対応・支払対象外の判断がつかない | Stardust担当者（Masahiro Matsui、Shun Suzuki、Yumika Matsuda）に確認する |
 
 ## 参照
 
-- [Notion手順書](https://app.notion.com/p/42f3c6b5fdc180829d7dc983e36ca469)（全7ステップ・各手動作業の詳細）
+- [Notion手順書「コンテンツ掲載レポートの作成フロー」](https://app.notion.com/p/42f3c6b5fdc180829d7dc983e36ca469)（Workspace / JP Business Development / JP Media Partnership Team / Stardust Article team / Article Squad オペレーションマニュアル配下。全7ステップ・各手動作業の詳細・月ごとの例外対応アーカイブ）
 - [README.md](../README.md)（セットアップ・コマンド一覧・注意事項）
 - リポジトリ: https://github.com/yukariyamasaki-svg/stardust-content-report-automation
