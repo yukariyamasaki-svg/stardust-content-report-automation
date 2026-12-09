@@ -85,7 +85,7 @@ function buildHtml(record, mediaRows) {
   table.summary { border-collapse: collapse; font-size: 10px; }
   table.summary td { border: 1px solid #000; padding: 4px 12px; }
   table.summary td.value { text-align: right; min-width: 80px; }
-  .account-name { font-size: 10px; margin: 10px 0 22px; margin-left: 150px; }
+  .account-name { font-size: 10px; margin: 10px 0 22px; }
   .notes { border-left: 2px solid #000; padding-left: 14px; font-size: 9.5px; line-height: 1.9; }
   .notes p { margin-bottom: 8px; }
   .deadline { margin-top: 18px; font-size: 10px; }
