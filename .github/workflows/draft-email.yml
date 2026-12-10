@@ -1,0 +1,36 @@
+name: Draft Payment Notification Emails
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_month:
+        description: '対象月（YYYY-MM形式。空なら前月）'
+        required: false
+        type: string
+  schedule:
+    # send_report が "ready to send" になっているレコードを30分おきにチェックし、
+    # 見つかったらGmail下書きを作成する（既に下書きがあるものは重複防止でスキップされる）
+    - cron: '*/30 * * * *'
+
+jobs:
+  draft-email:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Draft payment notification emails
+        env:
+          AIRTABLE_PAT: ${{ secrets.AIRTABLE_PAT }}
+          GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
+          GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
+          GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
+          TARGET_MONTH: ${{ inputs.target_month }}
+        run: node steps/step6-draft-email.js "$TARGET_MONTH"

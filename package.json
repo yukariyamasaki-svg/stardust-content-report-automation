@@ -9,7 +9,8 @@
     "step1": "node steps/step1-media.js",
     "step2": "node steps/step2-articles.js",
     "step3": "node steps/step3-payment.js",
-    "step5": "node steps/step5-invoice-pdf.js"
+    "step5": "node steps/step5-invoice-pdf.js",
+    "step6": "node steps/step6-draft-email.js"
   },
   "dependencies": {
     "csv-parse": "^5.5.6",
