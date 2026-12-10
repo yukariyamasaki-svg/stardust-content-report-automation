@@ -122,4 +122,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { step6DraftEmails };
+module.exports = { step6DraftEmails, buildBody };

@@ -16,6 +16,7 @@ SmartNews+ 掲載本数ベース支払い媒体の「コンテンツ掲載レポ
 | 3-1 | 特殊対応メディアのデータ入力（Prefillフォーム） | 人 | 特殊対応の内容そのものが業務判断 |
 | 4-1 | レポートViewの更新（Filter・company・media・issue_date）＋メディア別レポート分割（文藝春秋・集英社）の確認 | 人 | 設定後の見た目確認まで含めて人が行う。分割し忘れるとPDFも正しく分かれない |
 | 4-2 | 支払通知書PDF生成・送付（GitHub Actions） | 人が最終実行 | 機械的な操作だが、本番の口座・金額データを無人で扱う操作のため、Claude自身が実行しようとすると安全チェックでブロックされる。必ず人がGitHub上のボタンを押すか、自分のターミナルで実行する |
+| 4-3 | 支払通知書メールのGmail下書き自動作成 | 自動（GitHub Actionsのcron）。人は`send_report`を「ready to send」にするだけ | PDF確認後、Airtableの`send_report`列を「ready to send」にすると、30分以内に自動でGmail下書きが作られる。下書きのままなので、最終的な送信（メール本文の確認含む）は人が行う |
 
 ```
 Step 1-1（Claudeに依頼可。セッション切れ時はClaudeの案内で人がログイン）
@@ -33,6 +34,8 @@ Step 3-1（人）
 Step 4-1（人）
   ↓
 Step 4-2（人が最終実行）← ここで支払通知書PDFが send_file に入る
+  ↓
+Step 4-3（自動。人は send_report を「ready to send」にするだけ）← Gmail下書きが自動作成される
 ```
 
 前のステップが終わっていない状態で次を実行すると、データが不完全な状態でレポート・PDFが作られてしまうため、必ず順番通りに実施してください。
@@ -205,6 +208,27 @@ gh workflow run invoice-pdf.yml --repo yukariyamasaki-svg/stardust-content-repor
 2. Airtableの`payment_by_publisher`テーブルを開き、対象月のレコードの`send_file`に正しくPDFが入っているか、何件かサンプルで目視確認する
 3. 実行結果画面の下部にある「Artifacts」から`invoice-pdfs`をダウンロードすると、生成された全PDFをその場で確認できる（Airtableを開かなくても内容チェックできる）
 
+### Step 4-3: 支払通知書メールのGmail下書き自動作成（自動）
+
+Step 4-2でPDFを確認した後、Airtableの`payment_by_publisher`テーブルで対象レコードの`send_report`列を「ready to send」にすると、GitHub Actions（`draft-email.yml`）が30分おきに検出し、自動でGmail下書きを作成します。人が実行操作をする必要はありません。
+
+- 宛先: `for_contetns_report_email`（会社の担当者メールアドレス、Airtableのlookup）
+- 件名・本文: `month_japanese`・`total_amount_of_pay_tax_included`を埋め込んだ定型文
+- 添付: `send_file`（または`send_file_auto`）に入っているPDFをそのまま添付
+- 下書き先: `GMAIL_REFRESH_TOKEN`を認可したGmailアカウント（現在は山崎のアカウント。将来担当が変わる場合は再認可が必要）
+- 重複防止: 添付ファイル名（`{payment_report_id}.pdf`）で既存の下書きを検索し、既にあれば作り直さない
+- 対象月は限定している（基本は前月のみ）。過去の古い`ready to send`レコードが無差別に処理されることはない
+
+下書きは自動送信されません。**内容を確認し、人が「送信」を押すまでメールは送られません。**
+
+> 注: `send_report`を「ready to send」にすると、既存のZapier連携により**Zendeskチケットも同時に作成されます**（この自動化とは別の仕組みで、今回変更していません）。チケット作成のみで他の処理はしていないため、Gmail下書きと機能が重複しています。重複が不要であれば、Zapier側のZapを無効化するかどうかは別途検討してください（Zapierの操作はこのリポジトリの範囲外で、Claudeからは操作できません）。
+
+手動で特定の月を対象に実行したい場合（例: 前月以外の月を再処理したい場合）は、GitHubの`Actions`タブ→`Draft Payment Notification Emails`ワークフローから`Run workflow`を選び、「対象月（YYYY-MM形式。空なら前月）」に月を指定して実行できます。
+
+#### 初回セットアップ（管理者のみ・済み）
+
+Gmail下書き作成にはGoogle CloudのOAuthクライアント（ウェブアプリケーションタイプ、リダイレクトURIに`https://developers.google.com/oauthplayground`を登録）と、下書きを作りたいGmailアカウントで認可したrefresh tokenが必要です。取得した3つの値（`GMAIL_CLIENT_ID`／`GMAIL_CLIENT_SECRET`／`GMAIL_REFRESH_TOKEN`）はGitHub Secretsに登録済みです（現在は山崎のGmailアカウントで認可）。通常の運用でこの設定を再度行う必要はありませんが、担当者が変わる場合やrefresh tokenが失効した場合は、OAuth Playground（https://developers.google.com/oauthplayground）で同じClient ID/Secretを使い、新しいアカウントで再認可してrefresh tokenを取り直し、`GMAIL_REFRESH_TOKEN`を更新してください。
+
 ## トラブルシューティング
 
 | 症状 | 対処 |
@@ -219,6 +243,9 @@ gh workflow run invoice-pdf.yml --repo yukariyamasaki-svg/stardust-content-repor
 | PDFの内容が実際のデータと合っていない | 対象月の`payment_by_publisher`データ（金額・口座情報など）がまだ確定していない可能性。Step 4-1までの作業が終わっているか確認してから再実行 |
 | ClaudeにStep4-2の実行を頼んだらブロックされた | 想定どおりの動作。人が自分でGitHub上のボタンを押すか、自分のターミナルで`gh workflow run`を実行する |
 | 新規メディアの単価・特殊対応・支払対象外の判断がつかない | Stardust担当者（Masahiro Matsui、Shun Suzuki、Yumika Matsuda）に確認する |
+| `send_report`を「ready to send」にしてもGmail下書きができない | 最大30分待つ（cronの間隔）。対象月が前月以外の場合は`workflow_dispatch`で対象月を指定して手動実行する。`for_contetns_report_email`が空だとスキップされるので、会社・担当者のメールアドレス設定を確認する |
+| GitHub Actionsの`draft-email.yml`が失敗する | `Actions`タブで実行ログを確認。`GMAIL_CLIENT_ID`/`GMAIL_CLIENT_SECRET`/`GMAIL_REFRESH_TOKEN`関連のエラーならGitHub Secretsの設定問題なので管理者に連絡（refresh tokenは失効することがあるため、再発行が必要な場合がある） |
+| 同じレコードのGmail下書きが重複して作られた/作られない | 添付ファイル名（`{payment_report_id}.pdf`）でGmail内を検索して重複防止している。手動で下書きを削除した後に再実行すると再作成される点に注意 |
 
 ## 参照
 
